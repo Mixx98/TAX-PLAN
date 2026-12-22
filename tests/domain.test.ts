@@ -88,9 +88,9 @@ describe("정산과 미지원 규칙", () => {
     expect(calculate(r.amounts, 2026).total).toBe(100);
   });
   it("다른 연도에 2026 산식을 재사용하지 않는다", () => {
-    const r = emptyRecord(2025);
+    const r = emptyRecord(2024);
     r.amounts.salary = confirmed(50_000_000);
-    expect(calculate(r.amounts, 2025).deduction).toBeNull();
+    expect(calculate(r.amounts, 2024).deduction).toBeNull();
   });
   it("시나리오 재계산은 원본에 영향을 주지 않는다", () => {
     const r = emptyRecord();
