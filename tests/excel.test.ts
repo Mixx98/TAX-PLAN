@@ -64,6 +64,6 @@ describe("Excel 템플릿과 보고서", () => {
       { header: 1 },
     );
     expect(rows).toHaveLength(fields.length + 6);
-    expect(rows[2]).toEqual(["규칙", "2026-preview.1"]);
+    expect(rows[2]).toEqual(["규칙", "2026-core.1"]);
   });
 });

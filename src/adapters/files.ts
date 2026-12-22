@@ -6,7 +6,7 @@ import {
   type TaxRecord,
   won,
 } from "../domain/model";
-import { rules2026 } from "../rules/2026";
+import { getRules } from "../rules";
 export function download(
   name: string,
   data: BlobPart,
@@ -78,11 +78,29 @@ export async function extractPdf(file: File) {
     const pages = [];
     for (let p = 1; p <= pdf.numPages; p++) {
       const content = await (await pdf.getPage(p)).getTextContent();
+      const rows = new Map<number, { x: number; text: string }[]>();
+      for (const item of content.items) {
+        if (!("str" in item)) continue;
+        const y =
+          [...rows.keys()].find((y) => Math.abs(y - item.transform[5]) < 2) ??
+          item.transform[5];
+        const row = rows.get(y) ?? [];
+        row.push({ x: item.transform[4], text: item.str });
+        rows.set(y, row);
+      }
       pages.push(
-        content.items.map((item) => ("str" in item ? item.str : "")).join(" "),
+        [...rows.entries()]
+          .sort(([a], [b]) => b - a)
+          .map(([, row]) =>
+            row
+              .sort((a, b) => a.x - b.x)
+              .map((i) => i.text)
+              .join(" "),
+          )
+          .join("\n"),
       );
     }
-    const text = pages.join("\n");
+    const text = pages.join("\f");
     if (!text.trim())
       throw new Error("텍스트를 읽을 수 없습니다. 스캔본은 수동 입력하세요.");
     return text;
@@ -130,7 +148,7 @@ export async function excelReport(record: TaxRecord) {
   const rows: (string | number)[][] = [
     ["TAX PLAN · 입력 자료 보고서", record.year],
     ["작성일", new Date().toISOString()],
-    ["규칙", record.year === 2026 ? rules2026.version : "미지원"],
+    ["규칙", getRules(record.year)?.version ?? "미지원"],
     ["검증 상태", "부분 확인 · 자동 세액 계산 미지원"],
     ["자동 예상세액", "미지원 · 입력한 영수증 기준"],
     ["항목", "상태", "금액"],

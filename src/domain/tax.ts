@@ -1,30 +1,29 @@
 import { type Amounts, value } from "./model";
-import { rules2026 } from "../rules/2026";
+import { getRules } from "../rules";
 
-// Verified against the NTS general formula, not a complete 2026 settlement engine.
-export function earnedIncomeDeduction(salary: number): number {
+// Only this formula is verified; no automatic final settlement is implied.
+export function earnedIncomeDeduction(salary: number, year = 2026): number {
   if (!Number.isSafeInteger(salary) || salary < 0)
     throw new Error("총급여는 0 이상의 정수여야 합니다.");
-  if (salary <= 5_000_000) return Math.floor(salary * 0.7);
-  if (salary <= 15_000_000)
-    return Math.floor(3_500_000 + (salary - 5_000_000) * 0.4);
-  if (salary <= 45_000_000)
-    return Math.floor(7_500_000 + (salary - 15_000_000) * 0.15);
-  if (salary <= 100_000_000)
-    return Math.floor(12_000_000 + (salary - 45_000_000) * 0.05);
-  return Math.floor(
-    Math.min(20_000_000, 14_750_000 + (salary - 100_000_000) * 0.02),
+  const rules = getRules(year);
+  if (!rules) throw new Error("지원하지 않는 귀속연도입니다.");
+  const bracket = [...rules.earnedIncomeBrackets]
+    .reverse()
+    .find((b) => salary >= b.over)!;
+  return Math.min(
+    rules.earnedIncomeCap,
+    bracket.base +
+      Math.floor(((salary - bracket.over) * bracket.percent) / 100),
   );
 }
 export function reconcile(prepaid: number | null, assessed: number | null) {
   return prepaid === null || assessed === null ? null : prepaid - assessed;
 }
 export function calculate(a: Amounts, year: number) {
+  const rules = getRules(year);
   const salary = value(a.salary);
   const deduction =
-    year === rules2026.taxYear && salary !== null
-      ? earnedIncomeDeduction(salary)
-      : null;
+    rules && salary !== null ? earnedIncomeDeduction(salary, year) : null;
   const national = reconcile(
     value(a.prepaidNational),
     value(a.assessedNational),
@@ -38,9 +37,9 @@ export function calculate(a: Amounts, year: number) {
     local,
     total: national !== null && local !== null ? national + local : null,
     estimate: null,
-    version: year === 2026 ? rules2026.version : "지원 규칙 없음",
+    version: rules?.version ?? "지원 규칙 없음",
     warnings: [
-      "자동 예상세액 계산은 2026년 세법 전체 검증 전까지 제공하지 않습니다.",
+      "2025·2026년 근로소득공제만 적용했습니다. 전체 공제·감면·지방세를 반영한 자동 예상세액은 아직 제공하지 않습니다.",
       "정산 차액은 입력한 결정세액과 기납부세액의 차이입니다. 다른 공제 입력은 이 차액을 변경하지 않습니다.",
     ],
   };
