@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, FileInput } from "lucide-react";
 import {
   fields,
@@ -9,6 +9,7 @@ import {
   type Money,
 } from "../domain/model";
 import { AmountInput } from "./AmountInput";
+import { resumeInputStep } from "../domain/inputFlow";
 
 const explanations: Record<FieldKey, string> = {
   salary:
@@ -73,19 +74,42 @@ export function InputWizard({
   onChange,
   onImport,
   onFinish,
+  flowId,
 }: {
   amounts: Amounts;
   onChange: (key: FieldKey, money: Money) => void;
   onImport: () => void;
   onFinish: () => void;
+  flowId: string;
 }) {
+  const storageKey = `tax-plan-input-step:${flowId}`;
   const [step, setStep] = useState(() => {
-    const next = fields.findIndex(([key]) => amounts[key].status === "unknown");
-    return next === -1 ? fields.length : next;
+    let saved: number | null = null;
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      saved = raw === null ? null : Number(raw);
+    } catch {
+      /* Optional navigation preference. */
+    }
+    return resumeInputStep(amounts, saved);
   });
   const [reviewEdit, setReviewEdit] = useState(false);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(storageKey, String(step));
+    } catch {
+      /* Input data still autosaves. */
+    }
+  }, [step, storageKey]);
   const total = fields.length + 1;
   const field = fields[step];
+  const shortLabel = field?.[1].replace(/ \(.*\)/, "") ?? "";
+  const last = shortLabel.charCodeAt(shortLabel.length - 1) - 0xac00;
+  const particle = last >= 0 && last <= 11171 && last % 28 !== 0 ? "을" : "를";
+  const known = fields.filter(([k]) => amounts[k].status !== "unknown").length;
+  const imported = fields.filter(
+    ([k]) => amounts[k].source === "import" && amounts[k].status !== "unknown",
+  ).length;
   const go = (n: number) => {
     setStep(n);
     window.scrollTo(0, 0);
@@ -96,87 +120,136 @@ export function InputWizard({
       go(fields.length);
       return;
     }
-    const pending = fields.findIndex(
-      ([k], i) => i > step && amounts[k].status === "unknown",
-    );
-    go(pending === -1 ? fields.length : pending);
+    go(resumeInputStep(amounts, step + 1));
   };
   return (
     <section className="wizard">
       <div className="wizard-progress">
+        <strong>
+          {total}단계 중 {step + 1}단계{" "}
+          <span>· {field ? groups[field[2]] : "마지막 전체 확인"}</span>
+        </strong>
         <span>
-          {total}단계 중 {step + 1}단계 ·{" "}
-          {field ? groups[field[2]] : "마지막 전체 확인"}
-        </span>
-        <span>
-          {fields.filter(([k]) => amounts[k].status !== "unknown").length}개
-          항목 확인됨
+          {known} / {fields.length}개 항목 확인
         </span>
         <progress aria-label="입력 단계" max={total} value={step + 1} />
       </div>
       {field ? (
-        <div className="panel wizard-card" key={field[0]}>
-          <span className="eyebrow">하나씩 차근차근</span>
-          <h2>{field[1]}를 확인해 주세요</h2>
-          <p>{explanations[field[0]]}</p>
-          <AmountInput
-            label={field[1]}
-            money={amounts[field[0]]}
-            onChange={(m) => onChange(field[0], m)}
-          />
-          <p className="muted">
-            모르면 비워두고 건너뛰세요. 실제로 금액이 없는 경우에만 0원이나
-            ‘해당 없음’을 선택해 주세요.
-          </p>
-          <div className="wizard-actions">
-            <button
-              className="secondary"
-              disabled={step === 0}
-              onClick={() => go(step - 1)}
-            >
-              <ArrowLeft size={16} /> 이전
-            </button>
-            <button className="text-button" onClick={next}>
-              {amounts[field[0]].status === "unknown"
-                ? "모르겠어요 · 건너뛰기"
-                : "현재 값 유지하고 계속"}
-            </button>
-            <button
-              className="primary"
-              onClick={next}
-              disabled={amounts[field[0]].status === "unknown"}
-            >
-              확인하고 다음 <ArrowRight size={16} />
-            </button>
-          </div>
-          <div className="wizard-links">
-            <button className="text-button" onClick={onImport}>
-              <FileInput size={17} /> 자료 불러와 자동으로 채우기
-            </button>
-            <button className="text-button" onClick={() => go(fields.length)}>
-              지금까지 입력한 내용 보기
-            </button>
-          </div>
+        <div className="input-layout">
+          <section className="panel wizard-card" key={field[0]}>
+            <div className="wizard-body">
+              <span className="step-label">
+                STEP {String(step + 1).padStart(2, "0")} · {groups[field[2]]}
+              </span>
+              <h2>
+                {field[0] === "salary"
+                  ? "올해 총급여는 얼마인가요?"
+                  : `${shortLabel}${particle} 확인해 주세요`}
+              </h2>
+              <p className="step-description">{explanations[field[0]]}</p>
+              {imported > 0 && amounts[field[0]].status === "unknown" && (
+                <div className="import-context">
+                  <strong>
+                    불러온 {imported}개 항목은 이미 채워져 있어요.
+                  </strong>
+                  <span>
+                    {field[2] === "income" || field[2] === "settlement"
+                      ? "지금 항목은 불러온 자료에 없어요. 회사 원천징수영수증에서 확인하거나 추가로 불러와 주세요."
+                      : "지금 항목은 불러온 자료에서 확인하지 못했어요. 직접 입력하거나 나중에 확인해도 괜찮아요."}
+                  </span>
+                </div>
+              )}
+              <div className="entry-block">
+                <AmountInput
+                  label={field[1]}
+                  money={amounts[field[0]]}
+                  onChange={(m) => onChange(field[0], m)}
+                />
+              </div>
+              <p className="field-hint">
+                모르면 건너뛰어도 괜찮아요. 금액이 없다고 확인한 경우에만 0원
+                또는 ‘해당 없음’을 선택하세요.
+              </p>
+            </div>
+            <div className="wizard-actions">
+              <button
+                className="secondary"
+                disabled={step === 0}
+                onClick={() => go(step - 1)}
+              >
+                <ArrowLeft size={18} /> 이전
+              </button>
+              <div className="forward-actions">
+                {amounts[field[0]].status === "unknown" && (
+                  <button
+                    className="secondary"
+                    aria-label="모르겠어요 · 건너뛰기"
+                    onClick={next}
+                  >
+                    건너뛰기
+                  </button>
+                )}
+                <button
+                  className="primary"
+                  onClick={next}
+                  disabled={amounts[field[0]].status === "unknown"}
+                >
+                  {reviewEdit ? "수정 완료" : "확인하고 다음"}{" "}
+                  <ArrowRight size={18} />
+                </button>
+              </div>
+            </div>
+          </section>
+          <aside className="input-support">
+            <div className="support-block">
+              <FileInput size={25} />
+              <h3>
+                자료가 있다면
+                <br />한 번에 채워보세요
+              </h3>
+              <p>간소화 자료나 회사 영수증에서 찾은 금액을 확인 후 반영해요.</p>
+              <button className="secondary" onClick={onImport}>
+                자료 불러오기
+              </button>
+              <small>다녀와도 현재 단계가 유지돼요.</small>
+            </div>
+            <div className="support-block">
+              <h3>입력 내역 확인</h3>
+              <p>건너뛴 항목과 입력한 내용을 한곳에서 확인할 수 있어요.</p>
+              <button className="secondary" onClick={() => go(fields.length)}>
+                지금까지 입력한 내용 보기
+              </button>
+            </div>
+          </aside>
         </div>
       ) : (
-        <div className="panel">
-          <h2>지금까지 입력한 내용을 확인해 주세요</h2>
-          <p>
-            불러온 금액도 원본과 대조해 주세요. 건너뛴 항목은 ‘확인 필요’로
-            남으며 0원으로 계산하지 않아요.
-          </p>
+        <section className="panel review-panel">
+          <div className="section-heading">
+            <span className="step-label">마지막 단계</span>
+            <h2>입력한 내용을 한 번 더 확인하세요</h2>
+            <p>
+              확인한 항목 {known}개 · 확인이 필요한 항목 {fields.length - known}
+              개
+            </p>
+          </div>
           <div className="review-list">
             {fields.map(([key, label], i) => (
               <div className="review-row" key={key}>
                 <div>
                   <strong>{label}</strong>
                   <small>
-                    {amounts[key].source === "import"
-                      ? "자료에서 가져옴"
-                      : "직접 입력"}
+                    {amounts[key].status === "unknown"
+                      ? "아직 확인하지 않은 항목"
+                      : amounts[key].source === "import"
+                        ? "자료에서 가져옴"
+                        : "직접 입력"}
                   </small>
                 </div>
-                <span>
+                <span
+                  className={
+                    amounts[key].status === "unknown" ? "pending-value" : ""
+                  }
+                >
                   {amounts[key].status === "unknown"
                     ? "확인 필요"
                     : amounts[key].status === "notApplicable"
@@ -184,7 +257,7 @@ export function InputWizard({
                       : won(amounts[key].amount)}
                 </span>
                 <button
-                  className="text-button"
+                  className="secondary compact-button"
                   onClick={() => {
                     setReviewEdit(true);
                     go(i);
@@ -195,15 +268,15 @@ export function InputWizard({
               </div>
             ))}
           </div>
-          <div className="button-row">
+          <div className="panel-actions">
             <button className="secondary" onClick={onImport}>
               자료 추가로 불러오기
             </button>
             <button className="primary" onClick={onFinish}>
-              전체 확인했어요 · 결과 보기 <ArrowRight size={16} />
+              전체 확인했어요 · 결과 보기 <ArrowRight size={18} />
             </button>
           </div>
-        </div>
+        </section>
       )}
     </section>
   );

@@ -23,6 +23,10 @@ export function ImportReview({
   disabled: boolean;
 }) {
   const [index, setIndex] = useState(0);
+  const go = (next: number) => {
+    setIndex(next);
+    window.scrollTo(0, 0);
+  };
   const [excluded, setExcluded] = useState<string[]>([]);
   const entries = Object.entries(pending) as [FieldKey, Amounts[FieldKey]][];
   const entry = entries[index];
@@ -31,20 +35,23 @@ export function ImportReview({
   );
   const label = (key: string) => fields.find(([k]) => k === key)![1];
   return (
-    <section className="panel wizard">
-      <h2>찾아낸 금액도 하나씩 확인해요</h2>
-      <p>
-        {entries.length}개 항목 중 {Math.min(index + 1, entries.length)}번째
-        확인 · 금액은 합산하지 않고 교체합니다.
-      </p>
+    <section className="panel wizard import-review">
+      <div className="section-heading">
+        <span className="step-label">불러오기 · 금액 확인</span>
+        <h2>불러온 금액을 확인해 주세요</h2>
+        <p>
+          {entries.length}개 항목 중 {Math.min(index + 1, entries.length)}번째
+          확인 · 금액은 합산하지 않고 교체합니다.
+        </p>
+      </div>
       <progress
         aria-label="인식 금액 확인"
         max={entries.length}
         value={Math.min(index + 1, entries.length)}
       />
       {entry && (
-        <div key={entry[0]}>
-          <p>
+        <div className="import-entry" key={entry[0]}>
+          <p className="previous-value">
             기존 {label(entry[0])}:{" "}
             <strong>
               {current[entry[0]].status === "notApplicable"
@@ -57,7 +64,7 @@ export function ImportReview({
             money={entry[1]}
             onChange={(m) => onChange({ ...pending, [entry[0]]: m })}
           />
-          <label className="check">
+          <label className="choice-control">
             <input
               type="checkbox"
               checked={!excluded.includes(entry[0])}
@@ -71,15 +78,15 @@ export function ImportReview({
             />{" "}
             이 금액을 반영할게요
           </label>
-          <div className="button-row">
+          <div className="panel-actions">
             <button
               className="secondary"
               disabled={index === 0}
-              onClick={() => setIndex(index - 1)}
+              onClick={() => go(index - 1)}
             >
               이전
             </button>
-            <button className="primary" onClick={() => setIndex(index + 1)}>
+            <button className="primary" onClick={() => go(index + 1)}>
               {index === entries.length - 1
                 ? "확인한 항목 모아보기"
                 : "확인하고 다음"}
@@ -90,7 +97,7 @@ export function ImportReview({
       {!entry && (
         <>
           <h3>{Object.keys(filtered).length}개 항목을 입력할 준비가 됐어요</h3>
-          <div className="review-list">
+          <div className="review-list import-review-list">
             {entries.map(([key, money], i) => (
               <div className="review-row" key={key}>
                 <strong>{label(key)}</strong>
@@ -101,7 +108,7 @@ export function ImportReview({
                       ? "해당 없음"
                       : won(value(money))}
                 </span>
-                <button className="text-button" onClick={() => setIndex(i)}>
+                <button className="secondary" onClick={() => go(i)}>
                   수정
                 </button>
               </div>
@@ -120,9 +127,11 @@ export function ImportReview({
           </button>
         </>
       )}
-      <button className="text-button" onClick={onCancel}>
-        불러오기 취소
-      </button>
+      <div className="import-cancel">
+        <button className="secondary" onClick={onCancel}>
+          불러오기 취소
+        </button>
+      </div>
     </section>
   );
 }

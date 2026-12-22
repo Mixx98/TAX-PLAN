@@ -1,3 +1,5 @@
+import { Dashboard } from "../components/Dashboard";
+import { FileDropzone } from "../components/FileDropzone";
 import { ImportReview } from "../components/ImportReview";
 import { InputWizard } from "../components/InputWizard";
 import {
@@ -6,12 +8,11 @@ import {
 } from "../adapters/recognize";
 import { useEffect, useRef, useState } from "react";
 import {
+  FileInput,
   ArrowDownToLine,
-  ArrowRight,
   Calculator,
   ChevronRight,
   CircleHelp,
-  FileInput,
   FileText,
   LayoutDashboard,
   Menu,
@@ -141,7 +142,8 @@ export function App() {
   const [recognition, setRecognition] = useState<DocumentRecognition | null>(
     null,
   );
-  const [pdfText, setPdfText] = useState("");
+  const [fileName, setFileName] = useState("");
+  const importInFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
   const [deleteMode, setDeleteMode] = useState<"year" | "all" | null>(null);
@@ -188,6 +190,7 @@ export function App() {
     const handle = () => {
       setPage(getPage());
       setMenu(false);
+      setMessage("");
     };
     window.addEventListener("hashchange", handle);
     return () => window.removeEventListener("hashchange", handle);
@@ -203,6 +206,7 @@ export function App() {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   const navigate = (next: Page) => {
+    setMessage("");
     location.hash = next;
     setPage(next);
     setMenu(false);
@@ -241,11 +245,13 @@ export function App() {
       return r;
     });
   const onFile = async (file?: File) => {
-    if (!file) return;
+    if (!file || importInFlight.current) return;
+    importInFlight.current = true;
+    setFileName(file.name);
+    setMessage("");
     setBusy(true);
     setPendingAmounts(null);
     setPendingRecords(null);
-    setPdfText("");
     setRecognition(null);
     setDocumentYearConfirmed(false);
     try {
@@ -255,7 +261,6 @@ export function App() {
         const text = await extractPdf(file);
         const found = recognizeDocument(text);
         setRecognition(found);
-        setPdfText(text);
         setPendingAmounts(
           Object.keys(found.amounts).length ? found.amounts : null,
         );
@@ -272,10 +277,12 @@ export function App() {
         throw new Error(
           "지원 형식은 JSON, 템플릿 CSV·Excel, 텍스트 PDF입니다.",
         );
-      setMessage("파일을 읽었습니다. 미리보기를 확인한 후 반영하세요.");
+      setMessage("");
+      window.scrollTo(0, 0);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "파일을 읽을 수 없습니다.");
     } finally {
+      importInFlight.current = false;
       setBusy(false);
       setPassword("");
     }
@@ -305,7 +312,6 @@ export function App() {
         });
         setPendingAmounts(null);
       }
-      setPdfText("");
       setRecognition(null);
       navigate("inputs");
       setMessage("확인한 자료를 반영했습니다. 남은 항목을 차례로 확인하세요.");
@@ -339,7 +345,6 @@ export function App() {
     setPendingAmounts(null);
     setPendingRecords(null);
     setRecognition(null);
-    setPdfText("");
   };
 
   return (
@@ -368,7 +373,7 @@ export function App() {
             TAX PLAN<small>나의 똑똑한 연말정산</small>
           </div>
         </a>
-        <div className="nav-caption">MY TAX WORKSPACE</div>
+        <div className="nav-caption">내 연말정산</div>
         <nav aria-label="주 메뉴">
           {navigation.map(([id, label, Icon]) => (
             <a
@@ -400,7 +405,7 @@ export function App() {
             >
               {menu ? <X /> : <Menu />}
             </button>
-            <span>나의 절세 워크스페이스</span>
+            <span>차근차근, 나의 연말정산</span>
           </div>
           <div className="topbar-actions">
             <label className="year-select">
@@ -439,15 +444,25 @@ export function App() {
             </button>
           </div>
         </header>
-        <main id="main" tabIndex={-1}>
+        <main id="main" tabIndex={-1} className={`page-${page}`}>
           <div className="page-heading">
             <div>
-              <div className="eyebrow">{year} TAX PLANNING</div>
+              <div className="eyebrow">{year}년 귀속 연말정산</div>
               <h1>{navigation.find(([id]) => id === page)?.[1]}</h1>
               <p>
-                {page === "dashboard"
-                  ? "차근차근 준비하는 연말정산, 올해의 절세 계획을 시작해 보세요."
-                  : "입력한 자료는 현재 기기 안에서만 처리됩니다."}
+                {
+                  {
+                    dashboard:
+                      "어디서 시작할지 고민하지 마세요. 자료 준비부터 차근차근 안내할게요.",
+                    inputs: "한 항목씩 확인하고, 모르는 금액은 건너뛰세요.",
+                    imports: "파일을 넣고, 찾아낸 금액을 확인한 뒤 반영하세요.",
+                    calculation:
+                      "입력한 자료를 바탕으로 정산 차액을 확인하세요.",
+                    history: "저장한 연도별 자료를 한눈에 비교하세요.",
+                    reports: "확인한 자료를 보고서로 보관하세요.",
+                    settings: "백업과 화면 설정, 내 자료를 관리하세요.",
+                  }[page]
+                }
               </p>
             </div>
           </div>
@@ -476,18 +491,6 @@ export function App() {
               </button>
             </div>
           )}
-          <div className="rule-notice">
-            <ShieldCheck size={18} />
-            <span>
-              {rules
-                ? `${year}년 근로소득공제 적용`
-                : `${year}년 계산 규칙 미지원`}{" "}
-              · 전체 세법을 반영한 자동 예상 환급액은 아직 제공하지 않습니다.{" "}
-              <a href="#calculation">
-                적용 범위 확인 <ChevronRight size={13} />
-              </a>
-            </span>
-          </div>
           {!ready ? (
             <Panel title="자료를 불러오고 있어요">
               <p>기기 저장소를 확인 중입니다.</p>
@@ -495,50 +498,17 @@ export function App() {
           ) : (
             <>
               {page === "dashboard" && (
-                <section className="start-card">
-                  <span className="badge">처음이어도 괜찮아요</span>
-                  <h2>
-                    내 연말정산,
-                    <br />
-                    하나씩 확인해 볼까요?
-                  </h2>
-                  <p>
-                    자료를 불러오거나, 안내를 따라 한 항목씩 입력하세요.
-                    <br />
-                    모르는 금액은 건너뛰고 나중에 확인할 수 있어요.
-                  </p>
-                  <div className="button-row">
-                    <button
-                      className="primary"
-                      onClick={() => navigate("inputs")}
-                    >
-                      연말정산 금액 확인하기 <ArrowRight size={18} />
-                    </button>
-                    <button
-                      className="secondary"
-                      onClick={() => navigate("imports")}
-                    >
-                      자료 불러오기
-                    </button>
-                  </div>
-                  <ol className="journey">
-                    <li>자료 입력·불러오기</li>
-                    <li>빠진 항목 확인</li>
-                    <li>전체 검토·결과 보기</li>
-                  </ol>
-                  <p className="muted">
-                    현재{" "}
-                    {
-                      fields.filter(([k]) => actual[k].status !== "unknown")
-                        .length
-                    }{" "}
-                    / {fields.length}개 항목 확인 · 입력 내용은 자동 저장돼요.
-                  </p>
-                </section>
+                <Dashboard
+                  amounts={actual}
+                  year={year}
+                  onStart={() => navigate("inputs")}
+                  onImport={() => navigate("imports")}
+                />
               )}
               {page === "inputs" && (
                 <InputWizard
                   key={year + (demo ? "demo" : "real")}
+                  flowId={year + (demo ? "demo" : "real")}
                   amounts={actual}
                   onChange={updateAmount}
                   onImport={() => navigate("imports")}
@@ -584,7 +554,7 @@ export function App() {
                         입력 내용 확인·수정
                       </button>
                       <button
-                        className="text-button"
+                        className="secondary"
                         onClick={() => navigate("imports")}
                       >
                         자료 추가로 불러오기
@@ -640,167 +610,201 @@ export function App() {
               )}
 
               {page === "imports" && (
-                <>
-                  <Panel title="자료를 기기에서 안전하게 불러오기">
-                    <div className="upload-zone">
-                      <FileInput size={34} />
-                      <h3>국세청 간소화 자료 · 회사 원천징수영수증</h3>
-                      <p>
-                        10MB 이하. 파일은 외부로 전송하거나 영구 저장하지
-                        않습니다.
-                      </p>
-                      <label className="primary file-label">
-                        파일 선택
-                        <input
-                          type="file"
-                          accept=".json,.csv,.xlsx,.xls,.pdf"
-                          disabled={busy}
-                          onChange={(e) => {
-                            void onFile(e.target.files?.[0]);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
-                    </div>
-                    <label>
-                      암호화 백업 비밀번호 (해당하는 경우)
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                <div className="import-page">
+                  {!pendingAmounts && !pendingRecords && !recognition && (
+                    <Panel title="자료 파일을 넣어 주세요">
+                      <FileDropzone
+                        busy={busy}
+                        onFile={(file) => void onFile(file)}
+                        onError={setMessage}
                       />
-                    </label>
-                    <button
-                      className="text-button"
-                      onClick={() =>
-                        download(
-                          "tax-plan-template.csv",
-                          csvTemplate(),
-                          "text/csv",
-                        )
-                      }
-                    >
-                      CSV 템플릿 다운로드
-                    </button>
-                    <p className="notice">
-                      텍스트 PDF에서 지원 항목을 찾아 입력을 도와드려요. 원본과
-                      대조한 뒤 반영하세요. 회사마다 다른 서식·스캔본·암호 PDF는
-                      인식하지 못할 수 있어요. CSV·Excel은 템플릿을 지원하며
-                      JSON 백업도 복원할 수 있어요.
-                    </p>
-                    {busy && <p role="status">파일을 처리하고 있습니다…</p>}
-                  </Panel>
-                  {recognition && (
-                    <Panel title={`인식 결과 · ${recognition.kind}`}>
-                      <p>
-                        {recognition.year
-                          ? `${recognition.year}년 귀속`
-                          : "귀속연도 확인 필요"}{" "}
-                        · {Object.keys(recognition.amounts).length}개 항목 발견
-                      </p>
-                      {recognition.year !== null &&
-                        recognition.year !== year && (
-                          <p role="alert" className="notice">
-                            선택 연도는 {year}년입니다. 문서 연도를 확인하고
-                            상단에서 변경한 뒤 다시 불러오세요.
-                          </p>
-                        )}
-                      {!recognition.year && (
-                        <label className="check">
-                          <input
-                            type="checkbox"
-                            checked={documentYearConfirmed}
-                            onChange={(e) =>
-                              setDocumentYearConfirmed(e.target.checked)
-                            }
-                          />{" "}
-                          이 문서는 {year}년 귀속 자료임을 확인했어요
-                        </label>
-                      )}
-                      {recognition.warnings.map((w) => (
-                        <p className="notice" key={w}>
-                          {w}
-                        </p>
-                      ))}
-                      <p>
-                        인식하지 못한 항목은 기존 값을 유지하며, 비어 있는
-                        항목은 단계별로 입력할 수 있어요.
-                      </p>
-                      <details>
-                        <summary>추출한 원문 확인</summary>
-                        <pre className="pdf-preview">{pdfText}</pre>
-                      </details>
-                      {!pendingAmounts && (
-                        <button
-                          className="primary"
-                          onClick={() => navigate("inputs")}
-                        >
-                          안내에 따라 직접 입력하기
-                        </button>
-                      )}
-                    </Panel>
-                  )}
-                  {pendingAmounts && (
-                    <ImportReview
-                      key={Object.keys(pendingAmounts).join(",")}
-                      pending={pendingAmounts}
-                      current={actual}
-                      onChange={setPendingAmounts}
-                      onApply={(amounts) => void applyImport(amounts)}
-                      onCancel={() => {
-                        setPendingAmounts(null);
-                        setRecognition(null);
-                        setPdfText("");
-                      }}
-                      disabled={
-                        busy ||
-                        !!(
-                          recognition &&
-                          ((!recognition.year && !documentYearConfirmed) ||
-                            (recognition.year && recognition.year !== year))
-                        )
-                      }
-                    />
-                  )}
-                  {pendingRecords && (
-                    <Panel title="백업 복원 미리보기">
-                      <p>
-                        아래 귀속연도는 백업 자료로 교체됩니다. 다른 연도는
-                        유지합니다.
-                      </p>
-                      {pendingRecords.map((r) => (
-                        <details key={r.year}>
-                          <summary>
-                            {r.year}년 · 확인률 {completion(r.amounts)}% ·
-                            시나리오 {r.scenarios.length}개 · 월별{" "}
-                            {r.monthly.length}건
-                          </summary>
-                          {fields.map(([key, label]) => (
-                            <DataRow
-                              key={key}
-                              label={label}
-                              text={`${r.amounts[key].status} · ${won(r.amounts[key].amount)}`}
+                      <div className="import-options">
+                        <details>
+                          <summary>암호화 백업을 복원하나요?</summary>
+                          <label>
+                            백업 비밀번호
+                            <input
+                              type="password"
+                              autoComplete="off"
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
                             />
-                          ))}
+                          </label>
                         </details>
-                      ))}
-                      <button
-                        className="primary"
-                        disabled={!pendingRecords.length}
-                        onClick={() => void applyImport()}
-                      >
-                        확인한 연도 복원
-                      </button>
-                      <button
-                        className="text-button"
-                        onClick={() => setPendingRecords(null)}
-                      >
-                        취소
-                      </button>
+                        <button
+                          className="secondary"
+                          onClick={() =>
+                            download(
+                              "tax-plan-template.csv",
+                              csvTemplate(),
+                              "text/csv",
+                            )
+                          }
+                        >
+                          CSV 템플릿 다운로드
+                        </button>
+                      </div>
+                      <p className="field-hint">
+                        텍스트 PDF의 지원 항목을 인식해요. 스캔본·암호 PDF·일부
+                        회사 서식은 직접 입력이 필요할 수 있어요. Excel·CSV는
+                        템플릿을 사용해 주세요.
+                      </p>
                     </Panel>
                   )}
-                </>
+                  {(pendingAmounts || pendingRecords || recognition) && (
+                    <>
+                      <div className="file-summary">
+                        <div className="file-summary-info">
+                          <FileText size={26} />
+                          <div>
+                            <strong>
+                              {recognition?.kind ?? "가져온 자료"}
+                            </strong>
+                            <span>
+                              {fileName}{" "}
+                              {recognition?.year
+                                ? `· ${recognition.year}년 귀속`
+                                : ""}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          className="secondary"
+                          onClick={() => {
+                            setPendingAmounts(null);
+                            setPendingRecords(null);
+                            setRecognition(null);
+                            setMessage("");
+                          }}
+                        >
+                          다른 파일 선택
+                        </button>
+                      </div>
+                      {recognition?.year !== null &&
+                        recognition &&
+                        recognition.year !== year && (
+                          <div role="alert" className="notice warning">
+                            <strong>자료와 선택한 연도가 달라요</strong>
+                            <p>
+                              자료는 {recognition.year}년, 현재 선택은 {year}
+                              년입니다. 상단에서 연도를 변경한 뒤 다시 불러와
+                              주세요.
+                            </p>
+                          </div>
+                        )}
+                      {recognition && !recognition.year && (
+                        <div className="notice">
+                          <p>
+                            자료에서 귀속연도를 확인하지 못했어요. 발급일과
+                            귀속연도는 다를 수 있어요.
+                          </p>
+                          <label className="choice-control">
+                            <input
+                              type="checkbox"
+                              checked={documentYearConfirmed}
+                              onChange={(e) =>
+                                setDocumentYearConfirmed(e.target.checked)
+                              }
+                            />{" "}
+                            이 문서는 {year}년 귀속 자료임을 확인했어요
+                          </label>
+                        </div>
+                      )}
+                      {pendingAmounts && (
+                        <ImportReview
+                          key={Object.keys(pendingAmounts).join(",")}
+                          pending={pendingAmounts}
+                          current={actual}
+                          onChange={setPendingAmounts}
+                          onApply={(amounts) => void applyImport(amounts)}
+                          onCancel={() => {
+                            setPendingAmounts(null);
+                            setRecognition(null);
+                          }}
+                          disabled={
+                            busy ||
+                            !!(
+                              recognition &&
+                              ((!recognition.year && !documentYearConfirmed) ||
+                                (recognition.year && recognition.year !== year))
+                            )
+                          }
+                        />
+                      )}
+                      {recognition && !pendingAmounts && (
+                        <Panel title="자동으로 채울 금액을 찾지 못했어요">
+                          <p>
+                            이 파일의 서식은 자동 인식되지 않았어요. 원본을
+                            보면서 안내에 따라 직접 입력할 수 있어요.
+                          </p>
+                          <button
+                            className="primary"
+                            onClick={() => navigate("inputs")}
+                          >
+                            안내에 따라 직접 입력하기
+                          </button>
+                        </Panel>
+                      )}
+                      {recognition && recognition.warnings.length > 0 && (
+                        <details className="import-cautions">
+                          <summary>인식 범위와 확인할 점</summary>
+                          {recognition.warnings.map((w) => (
+                            <p key={w}>{w}</p>
+                          ))}
+                          <p>
+                            자료에 없는 항목은 기존 값을 유지해요. 확인하지 못한
+                            값만 나중에 입력할 수 있어요.
+                          </p>
+                        </details>
+                      )}
+                      {pendingRecords && (
+                        <Panel title="백업을 복원하기 전에 확인해 주세요">
+                          <p>
+                            아래 귀속연도는 백업 내용으로 교체되고, 다른 연도는
+                            유지됩니다.
+                          </p>
+                          {pendingRecords.map((r) => (
+                            <details key={r.year}>
+                              <summary>
+                                {r.year}년 · 자료 확인률 {completion(r.amounts)}
+                                %
+                              </summary>
+                              {fields.map(([key, label]) => (
+                                <DataRow
+                                  key={key}
+                                  label={label}
+                                  text={
+                                    r.amounts[key].status === "unknown"
+                                      ? "미입력"
+                                      : r.amounts[key].status ===
+                                          "notApplicable"
+                                        ? "해당 없음"
+                                        : won(r.amounts[key].amount)
+                                  }
+                                />
+                              ))}
+                            </details>
+                          ))}
+                          <div className="panel-actions">
+                            <button
+                              className="secondary"
+                              onClick={() => setPendingRecords(null)}
+                            >
+                              취소
+                            </button>
+                            <button
+                              className="primary"
+                              disabled={!pendingRecords.length}
+                              onClick={() => void applyImport()}
+                            >
+                              확인한 연도 복원
+                            </button>
+                          </div>
+                        </Panel>
+                      )}
+                    </>
+                  )}
+                </div>
               )}
 
               {page === "history" && (
@@ -809,7 +813,12 @@ export function App() {
                     연도별 세법을 적용한 자동 세액 비교는 아직 지원하지
                     않습니다. 입력값과 영수증 차액을 비교합니다.
                   </p>
-                  <div className="table-wrap">
+                  <div
+                    className="table-wrap"
+                    role="region"
+                    aria-label="연도별 자료 비교"
+                    tabIndex={0}
+                  >
                     <table>
                       <thead>
                         <tr>
@@ -836,7 +845,7 @@ export function App() {
                                 </td>
                                 <td>
                                   <button
-                                    className="text-button"
+                                    className="secondary"
                                     onClick={() => {
                                       switchYear(r.year);
                                       navigate("inputs");
@@ -999,7 +1008,7 @@ export function App() {
                       {dark ? "라이트 모드로 변경" : "다크 모드로 변경"}
                     </button>
                     <button
-                      className="text-button"
+                      className="secondary"
                       onClick={() => {
                         setDemo(demoRecord(year));
                         navigate("dashboard");
@@ -1073,7 +1082,7 @@ export function App() {
                           삭제 확정
                         </button>
                         <button
-                          className="text-button"
+                          className="secondary"
                           onClick={() => setDeleteMode(null)}
                         >
                           취소
@@ -1085,6 +1094,18 @@ export function App() {
               )}
             </>
           )}
+          <div className="scope-note">
+            <ShieldCheck size={18} />
+            <span>
+              {rules
+                ? `${year}년 근로소득공제 적용`
+                : `${year}년 계산 규칙 미지원`}{" "}
+              · 전체 세법을 반영한 자동 예상 환급액은 아직 제공하지 않습니다.{" "}
+              <a href="#calculation">
+                적용 범위 확인 <ChevronRight size={13} />
+              </a>
+            </span>
+          </div>
           <footer>
             <span>
               <ShieldCheck size={14} /> 내 기기에서 관리하는 연말정산
