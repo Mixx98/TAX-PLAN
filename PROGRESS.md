@@ -72,3 +72,9 @@
 ## 파일 구조
 
 `src/domain`, `src/rules`, `src/storage`, `src/adapters`, `src/app`, `src/components`, `src/styles`, `tests`, `public`, `scripts`, `.github/workflows` 신규 생성. 원래 `AGENTS.md`, `DEVELOPMENT_PLAN.md`는 유지했습니다.
+
+## 후속 변경: 수정 후 즉시 업로드 규칙
+
+- 사용자 요청에 따라 AGENTS.md에 코드·문서 수정 후 관련 검증과 진행 기록을 마치면 작은 작업 단위마다 바로 커밋·push하고 기존 PR을 갱신하도록 명시했습니다. 별도 업로드 요청을 기다리지 않습니다.
+- 기존 구현은 원격 커밋 `a53edf14bd4cba0a881bbff0be6bfe3bbb0f47e1` 및 [Draft PR #2](https://github.com/Mixx98/TAX-PLAN/pull/2)에 업로드되어 있음을 확인했습니다. main은 미병합 상태입니다.
+- 검증: 문서 변경과 공백 오류를 확인했습니다. 실행 코드 변경이 없어 앱 테스트·빌드는 재실행하지 않았습니다.
