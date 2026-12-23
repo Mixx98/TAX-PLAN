@@ -102,14 +102,11 @@ describe("증빙 준비 안내", () => {
     a.medical = confirmed(0);
     expect(preparationItems(a)).toEqual([]);
   });
-  it("기존 지출이 있으면 추가 지출 대신 증빙 확인을 안내한다", () => {
+  it("기존 입력의 대조 카드는 표시하지 않는다", () => {
     const a = emptyRecord().amounts;
     for (const [key] of fields) a[key] = confirmed(0);
     a.medical = confirmed(90000);
-    expect(preparationItems(a)[0]).toMatchObject({
-      active: ["medical"],
-      missing: [],
-    });
+    expect(preparationItems(a)).toEqual([]);
   });
 });
 describe("금액 부호와 색상", () => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, FileInput } from "lucide-react";
 import {
   fields,
+  confirmed,
   groups,
   won,
   type Amounts,
@@ -118,6 +119,21 @@ export function InputWizard({
     window.scrollTo(0, 0);
   };
   const next = () => {
+    if (field && amounts[field[0]].source === "skipped")
+      onChange(field[0], confirmed(0));
+    if (initialField && !reviewEdit) {
+      onFinish();
+      return;
+    }
+    if (reviewEdit) {
+      setReviewEdit(false);
+      go(fields.length);
+      return;
+    }
+    go(resumeInputStep(amounts, step + 1));
+  };
+  const skip = () => {
+    if (field) onChange(field[0], confirmed(0, "skipped"));
     if (initialField && !reviewEdit) {
       onFinish();
       return;
@@ -174,8 +190,8 @@ export function InputWizard({
                 />
               </div>
               <p className="field-hint">
-                모르면 건너뛰어도 괜찮아요. 금액이 없다고 확인한 경우에만 0원
-                또는 ‘해당 없음’을 선택하세요.
+                건너뛰면 이 항목은 0원으로 저장돼요. 건너뛴 값은 표시해 두며,
+                나중에 확인하거나 수정할 수 있어요.
               </p>
             </div>
             <div className="wizard-actions">
@@ -190,10 +206,10 @@ export function InputWizard({
                 {amounts[field[0]].status === "unknown" && (
                   <button
                     className="secondary"
-                    aria-label="모르겠어요 · 건너뛰기"
-                    onClick={next}
+                    aria-label="건너뛰고 0원 입력"
+                    onClick={skip}
                   >
-                    건너뛰기
+                    건너뛰기 · 0원
                   </button>
                 )}
                 <button
@@ -251,9 +267,11 @@ export function InputWizard({
                   <small>
                     {amounts[key].status === "unknown"
                       ? "아직 확인하지 않은 항목"
-                      : amounts[key].source === "import"
-                        ? "자료에서 가져옴"
-                        : "직접 입력"}
+                      : amounts[key].source === "skipped"
+                        ? "건너뛰어 0원 입력"
+                        : amounts[key].source === "import"
+                          ? "자료에서 가져옴"
+                          : "직접 입력"}
                   </small>
                 </div>
                 <span
