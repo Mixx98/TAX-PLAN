@@ -75,15 +75,18 @@ export function InputWizard({
   onImport,
   onFinish,
   flowId,
+  initialField,
 }: {
   amounts: Amounts;
   onChange: (key: FieldKey, money: Money) => void;
   onImport: () => void;
   onFinish: () => void;
   flowId: string;
+  initialField?: FieldKey;
 }) {
   const storageKey = `tax-plan-input-step:${flowId}`;
   const [step, setStep] = useState(() => {
+    if (initialField) return fields.findIndex(([key]) => key === initialField);
     let saved: number | null = null;
     try {
       const raw = sessionStorage.getItem(storageKey);
@@ -115,6 +118,10 @@ export function InputWizard({
     window.scrollTo(0, 0);
   };
   const next = () => {
+    if (initialField && !reviewEdit) {
+      onFinish();
+      return;
+    }
     if (reviewEdit) {
       setReviewEdit(false);
       go(fields.length);
@@ -194,7 +201,11 @@ export function InputWizard({
                   onClick={next}
                   disabled={amounts[field[0]].status === "unknown"}
                 >
-                  {reviewEdit ? "수정 완료" : "확인하고 다음"}{" "}
+                  {reviewEdit
+                    ? "수정 완료"
+                    : initialField
+                      ? "저장하고 결과로"
+                      : "확인하고 다음"}{" "}
                   <ArrowRight size={18} />
                 </button>
               </div>

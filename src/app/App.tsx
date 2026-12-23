@@ -1,3 +1,5 @@
+import { ResultsPreparation } from "../components/ResultsPreparation";
+import { amountTone, signedWon } from "../domain/format";
 import { Dashboard } from "../components/Dashboard";
 import { FileDropzone } from "../components/FileDropzone";
 import { ImportReview } from "../components/ImportReview";
@@ -87,27 +89,25 @@ function Metric({
   label,
   amount,
   hint,
-  positive = false,
 }: {
   label: string;
-  amount: string;
+  amount: number | null;
   hint: string;
-  positive?: boolean;
 }) {
   return (
     <div className="metric">
       <span>{label}</span>
-      <strong className={positive ? "green" : ""}>{amount}</strong>
+      <strong className={amountTone(amount)}>{signedWon(amount)}</strong>
       <small>{hint}</small>
     </div>
   );
 }
 function Delta({ n }: { n: number | null }) {
   return (
-    <span className={n === null ? "" : n >= 0 ? "green" : "orange"}>
+    <span className={amountTone(n)}>
       {n === null
         ? "계산 대기"
-        : `${n >= 0 ? "환급" : "추가납부"} ${won(Math.abs(n))}`}
+        : `${n > 0 ? "환급" : n < 0 ? "추가납부" : "정산 차액"} ${signedWon(n)}`}
     </span>
   );
 }
@@ -129,6 +129,7 @@ export function App() {
   const [saveState, setSaveState] = useState("불러오는 중");
   const [message, setMessage] = useState("");
   const [page, setPage] = useState<Page>(getPage);
+  const [editField, setEditField] = useState<FieldKey | undefined>();
   const [menu, setMenu] = useState(false);
   const [dark, setDark] = useState(false);
   const [demo, setDemo] = useState<TaxRecord | null>(null);
@@ -189,6 +190,7 @@ export function App() {
   useEffect(() => {
     const handle = () => {
       setPage(getPage());
+      if (getPage() !== "inputs") setEditField(undefined);
       setMenu(false);
       setMessage("");
     };
@@ -206,6 +208,7 @@ export function App() {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   const navigate = (next: Page) => {
+    if (next !== "inputs") setEditField(undefined);
     setMessage("");
     location.hash = next;
     setPage(next);
@@ -341,6 +344,7 @@ export function App() {
   };
   const switchYear = (n: number) => {
     setYear(n);
+    setEditField(undefined);
     setDemo(null);
     setPendingAmounts(null);
     setPendingRecords(null);
@@ -507,8 +511,9 @@ export function App() {
               )}
               {page === "inputs" && (
                 <InputWizard
-                  key={year + (demo ? "demo" : "real")}
+                  key={year + (demo ? "demo" : "real") + (editField ?? "")}
                   flowId={year + (demo ? "demo" : "real")}
+                  initialField={editField}
                   amounts={actual}
                   onChange={updateAmount}
                   onImport={() => navigate("imports")}
@@ -526,18 +531,12 @@ export function App() {
                     <div className="metrics compact">
                       <Metric
                         label="소득세"
-                        amount={
-                          result.national === null
-                            ? "미입력"
-                            : won(result.national)
-                        }
-                        hint="양수는 환급 · 음수는 추가납부"
+                        amount={result.national}
+                        hint="+ 파란색은 환급 · − 빨간색은 추가납부"
                       />
                       <Metric
                         label="지방소득세"
-                        amount={
-                          result.local === null ? "미입력" : won(result.local)
-                        }
+                        amount={result.local}
                         hint="국세에 임의 비율을 곱하지 않습니다."
                       />
                     </div>
@@ -565,47 +564,55 @@ export function App() {
                       <Delta n={result.total} />
                     </div>
                   </Panel>
-                  <Panel title="근로소득금액 참고 계산">
-                    <p className="notice">
-                      국세청 일반 산식과 대조한 참고값입니다. {year}년 최종 세법
-                      검증·전체 공제 적용 전이므로 예상 환급액으로 사용하지
-                      마세요.
-                    </p>
-                    <DataRow label="총급여" text={won(value(actual.salary))} />
-                    <DataRow
-                      label="근로소득공제 (참고)"
-                      text={won(result.deduction)}
-                    />
-                    <DataRow
-                      label="근로소득금액 (참고)"
-                      text={won(result.earnedIncome)}
-                    />
-                    <DataRow
-                      label="과세표준 → 산출세액 → 공제·감면 → 결정세액"
-                      text="자동 계산 미지원"
-                    />
-                    <details>
-                      <summary>적용 범위와 공식 근거 확인</summary>
-                      <p>
-                        규칙: {result.version} · 확인일{" "}
-                        {rules?.checkedAt ?? "미지원"}
+                  <ResultsPreparation
+                    key={`${year}-${demo ? "demo" : "real"}-${current.updatedAt}`}
+                    amounts={actual}
+                    year={year}
+                    onImport={() => navigate("imports")}
+                    onEdit={(key) => {
+                      setEditField(key);
+                      navigate("inputs");
+                    }}
+                  />
+                  {result.earnedIncome !== null && (
+                    <Panel title="근로소득금액 참고 계산">
+                      <p className="notice">
+                        총급여에 일반 근로소득공제를 적용한 참고값입니다. 위
+                        정산 차액은 입력한 영수증 기준이며, 이 참고값으로 다시
+                        산출한 세액이 아닙니다.
                       </p>
-                      <p>
-                        2025·2026년 일반 근로소득공제만 연도별로 적용합니다.
-                        부양가족·카드·주거·의료·교육·기부·감면·세액공제·지방세의
-                        자동 계산은 미지원입니다.
-                      </p>
-                      {(rules?.sources ?? []).map((source) => (
-                        <p key={source.url}>
-                          <a href={source.url} target="_blank" rel="noreferrer">
-                            {source.title} ↗
-                          </a>
-                          <br />
-                          {source.scope}
+                      <DataRow
+                        label="총급여"
+                        text={won(value(actual.salary))}
+                      />
+                      <DataRow
+                        label="근로소득공제 (참고)"
+                        text={won(result.deduction)}
+                      />
+                      <DataRow
+                        label="근로소득금액 (참고)"
+                        text={won(result.earnedIncome)}
+                      />
+                      <details>
+                        <summary>적용 범위와 공식 근거 확인</summary>
+                        <p>
+                          규칙: {result.version} · 확인일{" "}
+                          {rules?.checkedAt ?? "미지원"}
                         </p>
-                      ))}
-                    </details>
-                  </Panel>
+                        {(rules?.sources ?? []).map((source) => (
+                          <p key={source.url}>
+                            <a
+                              href={source.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {source.title} ↗
+                            </a>
+                          </p>
+                        ))}
+                      </details>
+                    </Panel>
+                  )}
                 </>
               )}
 
@@ -1097,10 +1104,11 @@ export function App() {
           <div className="scope-note">
             <ShieldCheck size={18} />
             <span>
-              {rules
-                ? `${year}년 근로소득공제 적용`
-                : `${year}년 계산 규칙 미지원`}{" "}
-              · 전체 세법을 반영한 자동 예상 환급액은 아직 제공하지 않습니다.{" "}
+              {page === "calculation"
+                ? "입력 영수증의 정산 차액과 공식 근거를 확인한 일반 한도를 보여드려요."
+                : rules
+                  ? `${year}년 근로소득공제 적용 · 전체 세법을 반영한 자동 예상 환급액은 아직 제공하지 않습니다.`
+                  : `${year}년 자료는 기록과 영수증 차액 확인에 사용합니다.`}{" "}
               <a href="#calculation">
                 적용 범위 확인 <ChevronRight size={13} />
               </a>

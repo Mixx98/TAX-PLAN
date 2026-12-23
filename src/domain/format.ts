@@ -1,3 +1,4 @@
+import { won } from "./model";
 const digits = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
 export function koreanWon(amount: number): string {
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000_000)
@@ -23,4 +24,17 @@ export function koreanWon(amount: number): string {
     chunks.unshift(word + units[group]);
   }
   return chunks.join(" ") + " 원";
+}
+
+export function amountTone(n: number | null): string {
+  return n === null || n === 0
+    ? "neutral-value"
+    : n > 0
+      ? "positive-value"
+      : "negative-value";
+}
+export function signedWon(n: number | null): string {
+  return n === null
+    ? "미입력"
+    : `${n > 0 ? "+" : n < 0 ? "−" : ""}${won(Math.abs(n))}`;
 }
