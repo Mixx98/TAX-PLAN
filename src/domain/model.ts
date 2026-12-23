@@ -1,3 +1,4 @@
+import { benefitIds } from "./benefitIds";
 import { z } from "zod";
 
 export const groups = {
@@ -25,7 +26,7 @@ export const fields = [
   ["cash", "일반 현금영수증", "spending"],
   ["market", "전통시장 (일반 사용액 제외)", "spending"],
   ["transport", "대중교통 (일반 사용액 제외)", "spending"],
-  ["culture", "문화비 (일반 사용액 제외)", "spending"],
+  ["culture", "문화·체육비 (일반 사용액 제외)", "spending"],
   ["rent", "월세", "housing"],
   ["housingSaving", "주택청약", "housing"],
   ["leaseLoan", "전세대출 원리금", "housing"],
@@ -97,6 +98,11 @@ const monthlySchema = z
   .strict();
 export const benefitChecksSchema = z
   .object({
+    reviewedBenefits: z
+      .array(z.enum(benefitIds))
+      .max(benefitIds.length)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
     pension: z.boolean().optional(),
     insurance: z.boolean().optional(),
     cards: z.boolean().optional(),

@@ -215,12 +215,12 @@ describe("건너뛰기와 혜택 확인 점수", () => {
     expect(benefitScore(a, 2026, {})).toMatchObject({
       score: 40,
       upper: 100,
-      pending: 1,
+      pending: 4,
     });
     expect(benefitScore(a, 2026, cardChecks)).toMatchObject({
-      score: 100,
+      score: 50,
       upper: 100,
-      pending: 0,
+      pending: 3,
     });
   });
 });

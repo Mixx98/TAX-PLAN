@@ -1,3 +1,5 @@
+import { BenefitCoverage } from "./BenefitCoverage";
+import { CultureBenefit } from "./CultureBenefit";
 import { useState, type ReactNode } from "react";
 import {
   type Amounts,
@@ -63,9 +65,11 @@ export function BenefitWorkspace({
   const [tab, setTab] = useState(() => {
     try {
       const saved = sessionStorage.getItem(tabKey);
-      return saved === "donations" || saved === "accounts" ? saved : "cards";
+      return saved === "donations" || saved === "accounts" || saved === "cards"
+        ? saved
+        : "overview";
     } catch {
-      return "cards";
+      return "overview";
     }
   });
   const setView = (view: string) => {
@@ -98,8 +102,8 @@ export function BenefitWorkspace({
             내 연말정산 혜택 확인 점수 <small>참고 평가</small>
           </h2>
           <p>
-            현재 확인한 계산 범위를 종합한 점수예요. 공식 점수나 전체 공제의
-            누락 없음 인증은 아니에요.
+            금액·계산 조건·누락 항목 검토 현황을 종합한 점수예요. 공식 점수나
+            전체 공제의 누락 없음 인증은 아니에요.
           </p>
         </div>
         <div className="score-layout">
@@ -125,7 +129,7 @@ export function BenefitWorkspace({
                 <small>점</small>
               </strong>
               <span>
-                {score.pending
+                {score.pending + score.reviewPending > 0
                   ? `${score.score}~${score.upper}점 범위`
                   : "확인한 범위 기준"}
               </span>
@@ -143,13 +147,26 @@ export function BenefitWorkspace({
             />
             <div>
               <span>혜택 적용 확인</span>
-              <strong>{score.benefitPoints} / 60점</strong>
+              <strong>{score.benefitPoints} / 40점</strong>
             </div>
             <progress
               aria-label="혜택 적용 확인 점수"
-              max={60}
+              max={40}
               value={score.benefitPoints}
             />
+            <div>
+              <span>누락 혜택 검토</span>
+              <strong>{score.coveragePoints} / 20점</strong>
+            </div>
+            <progress
+              aria-label="누락 혜택 검토 점수"
+              max={20}
+              value={score.coveragePoints}
+            />
+            <p>
+              대표 {score.coverageTotal}개 항목 중 금액·조건 검토 기록{" "}
+              {score.coverageComplete}개
+            </p>
             <p>
               {score.verified} / {fields.length}개 금액 확인 · 자격/계산 범위
               확인 전 {score.pending}개
@@ -160,7 +177,9 @@ export function BenefitWorkspace({
                   {item.label}:{" "}
                   {item.ratio === null
                     ? "확인 필요"
-                    : `확인 완료 · 한도 ${pct(item.utilization ?? 0)}`}
+                    : item.utilization === null
+                      ? "해당 없음/사용액 없음 확인"
+                      : `확인 완료 · 한도 ${pct(item.utilization)}`}
                 </span>
               ))}
             </div>
@@ -182,19 +201,24 @@ export function BenefitWorkspace({
             )}
           </div>
         )}
+        <p className="score-coverage-note">
+          이 점수는 아래 전체 혜택의 자격 검토를 대신하지 않아요.
+          의료·교육·주거·가족·감면도 ‘혜택 전체 보기’에서 확인하세요.
+        </p>
         <details>
           <summary>점수 산정 기준과 분석 범위</summary>
           <p>
-            확인한 금액의 비율이 40점, 현재 납입·지출이 있는 평가 대상의 적용
-            조건을 확인한 비율이 60점이에요. 확인 전 항목은 가능한 점수 범위로
-            표시해요. 실제 한도 활용률은 별도로 보여드리며, 소비나 기부 금액을
-            늘려도 확인 점수는 오르지 않아요.
+            확인한 금액의 비율이 40점, 지원하는 한도 계산의 적용 조건 확인이
+            40점, 대표 21개 항목의 금액·조건 검토 기록이 20점이에요. ‘해당
+            없음’으로 확인한 지출은 새 소비 없이 정리할 수 있어요. 확인 전
+            항목은 가능한 점수 범위로 표시하며 실제 한도 활용률은 별도로
+            보여드려요. 지출 금액을 늘려 점수를 올리는 방식이 아니에요.
           </p>
           <p>
-            부양가족·주거·의료·교육·감면의 세부 자격과 전체 세액 한도는 이
-            점수에 자동 판정되지 않아요. 2025년 보험료도 현재 평가 범위
-            밖입니다. 따라서 100점도 모든 연말정산 혜택을 다 받았다는 뜻은
-            아니에요.
+            부양가족·주거·의료·교육·감면의 조건 검토 기록은 반영하지만 세부
+            자격과 전체 세액 한도를 자동 판정하지 않아요. 2025년 보험료의 숫자
+            한도는 계산하지 않아요. 따라서 100점도 모든 연말정산 혜택을 다
+            받았다는 뜻은 아니에요.
           </p>
           <p>
             점수를 올리기 위해 소비·보험 가입·기부를 늘릴 필요는 없어요. 현재
@@ -204,11 +228,11 @@ export function BenefitWorkspace({
       </section>
       <section className="panel benefit-workspace">
         <div className="section-heading">
-          <h2>세금 혜택 한도 활용 현황</h2>
+          <h2>세금 혜택 확인·한도 현황</h2>
           <p>
-            사용한 돈이 아닌 소득공제·세액공제의 법정 한도 기준이에요. 아래
-            금액은 최종 환급액이 아니며 실제 세금 효과는 세액·다른 공제의 영향을
-            받아요.
+            문화·체육부터 의료·교육·주거·가족 공제까지 함께 확인하세요. 항목별
+            적용 조건과 증빙을 보고, 계산 가능한 한도는 별도 탭에서 확인할 수
+            있어요. 표시 금액은 최종 환급액이 아니에요.
           </p>
         </div>
         <div
@@ -217,7 +241,8 @@ export function BenefitWorkspace({
           aria-label="혜택 한도 종류"
         >
           {[
-            ["cards", "카드·현금영수증"],
+            ["overview", "혜택 전체 보기"],
+            ["cards", "카드·문화·교통"],
             ["donations", "기부금"],
             ["accounts", "연금·보험"],
           ].map(([id, label]) => (
@@ -241,8 +266,24 @@ export function BenefitWorkspace({
           aria-labelledby={`benefit-tab-${tab}`}
           className="benefit-panel"
         >
+          {tab === "overview" && (
+            <BenefitCoverage
+              amounts={amounts}
+              year={year}
+              checks={checks}
+              onChecks={onChecks}
+              onEdit={onEdit}
+              onDetails={setView}
+            />
+          )}
           {tab === "cards" && (
             <>
+              <CultureBenefit
+                amounts={amounts}
+                year={year}
+                checks={checks}
+                onEdit={onEdit}
+              />
               <h3>신용카드·체크카드·현금영수증 합산</h3>
               <p>
                 결제수단별 공제율과 총급여 25% 기준을 적용하고, 기본 한도와 특별

@@ -1,3 +1,4 @@
+import { invalidateCoverage, coverageItems, coverageState } from "./coverage";
 import { benefitRules } from "../rules/benefits";
 import {
   type Amounts,
@@ -312,6 +313,10 @@ export type BenefitScore = {
   skippedKeys: FieldKey[];
   dataPoints: number;
   benefitPoints: number;
+  coveragePoints: number;
+  coverageComplete: number;
+  coverageTotal: number;
+  reviewPending: number;
   pending: number;
   items: { label: string; ratio: number | null; utilization: number | null }[];
 };
@@ -333,38 +338,47 @@ export function benefitScore(
   verify(["insurance"], checks.insurance);
   verify(["salary", ...cardKeys], checks.cards);
   verify(["salary", ...donationKeys], checks.donations);
+  const noExpense = (keys: FieldKey[]) =>
+    keys.every((k) => a[k].status === "notApplicable");
   const items: BenefitScore["items"] = [];
   const p = pensionRoom(a, year);
-  if (p && (value(a.pensionSaving)! > 0 || value(a.irp)! > 0))
+  if (p)
     items.push({
       label: "연금계좌",
-      ratio: checks.pension && p.used !== null ? 1 : null,
+      ratio:
+        noExpense(["pensionSaving", "irp"]) ||
+        (checks.pension && p.used !== null)
+          ? 1
+          : null,
       utilization:
         checks.pension && p.used !== null ? ratio(p.used, 9000000) : null,
     });
   const i = insuranceRoom(a, year);
-  if (i && (i.current ?? 0) > 0)
+  if (i)
     items.push({
       label: "일반 보장성보험료",
-      ratio: checks.insurance && i.remaining !== null ? 1 : null,
+      ratio:
+        noExpense(["insurance"]) || (checks.insurance && i.remaining !== null)
+          ? 1
+          : null,
       utilization:
         checks.insurance && i.remaining !== null
           ? ratio(i.cap - i.remaining, i.cap)
           : null,
     });
   const card = cardBenefit(a, year, checks);
-  if (supportedYear(year) && cardKeys.some((k) => (value(a[k]) ?? 0) > 0))
+  if (supportedYear(year))
     items.push({
       label: "카드·현금영수증",
-      ratio: card?.ready ? 1 : null,
+      ratio: noExpense(cardKeys) || card?.ready ? 1 : null,
       utilization: card?.ready ? card.utilization : null,
     });
   const d = donationBenefit(a, year, checks);
-  if (supportedYear(year) && donationKeys.some((k) => (value(a[k]) ?? 0) > 0)) {
+  if (supportedYear(year)) {
     const active = d?.ready ? d.items.filter((item) => item.current > 0) : [];
     items.push({
       label: "기부금",
-      ratio: d?.ready && active.length ? 1 : null,
+      ratio: noExpense(donationKeys) || d?.ready ? 1 : null,
       utilization:
         d?.ready && active.length
           ? active.reduce((sum, item) => sum + item.utilization, 0) /
@@ -375,20 +389,29 @@ export function benefitScore(
   const pending = items.filter((i) => i.ratio === null).length;
   const dataPoints = (40 * verifiedKeys.size) / fields.length;
   const benefitPoints = items.length
-    ? (60 * items.reduce((sum, i) => sum + (i.ratio ?? 0), 0)) / items.length
+    ? (40 * items.reduce((sum, i) => sum + (i.ratio ?? 0), 0)) / items.length
     : 0;
-  const unknownPoints = items.length ? (60 * pending) / items.length : 0;
+  const unknownPoints = items.length ? (40 * pending) / items.length : 0;
+  const coverageComplete = coverageItems.filter(
+    (item) => coverageState(item, a, checks).complete,
+  ).length;
+  const coveragePoints = (20 * coverageComplete) / coverageItems.length;
+  const reviewPending = coverageItems.length - coverageComplete;
   const skippedKeys = fields
     .filter(([k]) => a[k].source === "skipped" && !verifiedKeys.has(k))
     .map(([k]) => k);
   return {
     skippedKeys,
-    score: Math.round(dataPoints + benefitPoints),
-    upper: Math.round(dataPoints + benefitPoints + unknownPoints),
+    score: Math.round(dataPoints + benefitPoints + coveragePoints),
+    upper: Math.round(dataPoints + benefitPoints + unknownPoints + 20),
     verified: verifiedKeys.size,
     skipped: fields.filter(
       ([k]) => a[k].source === "skipped" && !verifiedKeys.has(k),
     ).length,
+    coveragePoints: Math.round(coveragePoints),
+    coverageComplete,
+    coverageTotal: coverageItems.length,
+    reviewPending,
     dataPoints: Math.round(dataPoints),
     benefitPoints: Math.round(benefitPoints),
     pending,
@@ -409,5 +432,5 @@ export function invalidateBenefitChecks(
     next.cards = false;
   if (keys.some((k) => k === "salary" || donationKeys.includes(k)))
     next.donations = false;
-  return next;
+  return invalidateCoverage(next, keys);
 }
