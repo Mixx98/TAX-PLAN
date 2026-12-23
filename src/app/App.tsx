@@ -1,3 +1,5 @@
+import { invalidateBenefitChecks } from "../domain/benefits";
+import { BenefitWorkspace } from "../components/BenefitWorkspace";
 import { ResultsPreparation } from "../components/ResultsPreparation";
 import { amountTone, signedWon } from "../domain/format";
 import { Dashboard } from "../components/Dashboard";
@@ -27,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   type Amounts,
+  type BenefitChecks,
   type FieldKey,
   type TaxRecord,
   completion,
@@ -245,6 +248,12 @@ export function App() {
   const updateAmount = (key: FieldKey, money: Amounts[FieldKey]) =>
     update((r) => {
       r.amounts[key] = money;
+      r.benefitChecks = invalidateBenefitChecks(r.benefitChecks, [key]);
+      return r;
+    });
+  const updateChecks = (change: Partial<BenefitChecks>) =>
+    update((r) => {
+      r.benefitChecks = { ...r.benefitChecks, ...change };
       return r;
     });
   const onFile = async (file?: File) => {
@@ -311,6 +320,10 @@ export function App() {
           );
         update((r) => {
           Object.assign(r.amounts, reviewedAmounts);
+          r.benefitChecks = invalidateBenefitChecks(
+            r.benefitChecks,
+            Object.keys(reviewedAmounts) as FieldKey[],
+          );
           return r;
         });
         setPendingAmounts(null);
@@ -559,15 +572,69 @@ export function App() {
                         자료 추가로 불러오기
                       </button>
                     </div>
-                    <div className="calculation-total">
-                      <strong>합계</strong>
-                      <Delta n={result.total} />
+                    {(
+                      [
+                        "prepaidNational",
+                        "prepaidLocal",
+                        "assessedNational",
+                        "assessedLocal",
+                      ] as FieldKey[]
+                    ).some((key) => actual[key].source === "skipped") && (
+                      <p className="notice">
+                        건너뛴 세액은 0원으로 반영했어요. 실제 영수증 금액을
+                        확인하기 전에는 정산 결과가 달라질 수 있어요.
+                      </p>
+                    )}
+                    <div
+                      className={`calculation-total ${amountTone(result.total)}`}
+                    >
+                      <strong>
+                        {result.total === null
+                          ? "정산 결과"
+                          : result.total > 0
+                            ? "환급"
+                            : result.total < 0
+                              ? "추가 납부"
+                              : "정산 차액"}
+                      </strong>
+                      <strong>
+                        {result.total === null
+                          ? "미입력"
+                          : won(Math.abs(result.total))}
+                      </strong>
                     </div>
                   </Panel>
-                  <ResultsPreparation
-                    key={`${year}-${demo ? "demo" : "real"}-${current.updatedAt}`}
+                  <BenefitWorkspace
+                    key={`benefits-${year}-${demo ? "demo" : "real"}`}
                     amounts={actual}
                     year={year}
+                    checks={current.benefitChecks ?? {}}
+                    onChecks={updateChecks}
+                    onEdit={(key) => {
+                      setEditField(key);
+                      navigate("inputs");
+                    }}
+                    accounts={
+                      <ResultsPreparation
+                        mode="limits"
+                        amounts={actual}
+                        year={year}
+                        checks={current.benefitChecks ?? {}}
+                        onChecks={updateChecks}
+                        onImport={() => navigate("imports")}
+                        onEdit={(key) => {
+                          setEditField(key);
+                          navigate("inputs");
+                        }}
+                      />
+                    }
+                  />
+                  <ResultsPreparation
+                    mode="preparation"
+                    amounts={actual}
+                    year={year}
+                    checks={current.benefitChecks ?? {}}
+                    onChecks={updateChecks}
                     onImport={() => navigate("imports")}
                     onEdit={(key) => {
                       setEditField(key);
@@ -937,7 +1004,7 @@ export function App() {
                     <DataRow
                       key={key}
                       label={label}
-                      text={`${actual[key].status === "unknown" ? "미입력" : actual[key].status === "notApplicable" ? "해당 없음" : won(actual[key].amount)}`}
+                      text={`${actual[key].status === "unknown" ? "미입력" : actual[key].status === "notApplicable" ? "해당 없음" : actual[key].source === "skipped" ? "0원 (건너뜀)" : won(actual[key].amount)}`}
                     />
                   ))}
                   <h3>계산 및 출처</h3>

@@ -44,29 +44,37 @@ export const fields = [
 ] as const;
 export type FieldKey = (typeof fields)[number][0];
 export type GroupKey = keyof typeof groups;
-export const moneySchema = z.discriminatedUnion("status", [
-  z
-    .object({
-      status: z.literal("unknown"),
-      amount: z.null(),
-      source: z.enum(["manual", "import"]),
-    })
-    .strict(),
-  z
-    .object({
-      status: z.literal("notApplicable"),
-      amount: z.literal(0),
-      source: z.enum(["manual", "import"]),
-    })
-    .strict(),
-  z
-    .object({
-      status: z.literal("confirmed"),
-      amount: z.number().int().min(0).max(1_000_000_000_000),
-      source: z.enum(["manual", "import"]),
-    })
-    .strict(),
-]);
+export const moneySchema = z
+  .discriminatedUnion("status", [
+    z
+      .object({
+        status: z.literal("unknown"),
+        amount: z.null(),
+        source: z.enum(["manual", "import"]),
+      })
+      .strict(),
+    z
+      .object({
+        status: z.literal("notApplicable"),
+        amount: z.literal(0),
+        source: z.enum(["manual", "import"]),
+      })
+      .strict(),
+    z
+      .object({
+        status: z.literal("confirmed"),
+        amount: z.number().int().min(0).max(1_000_000_000_000),
+        source: z.enum(["manual", "import", "skipped"]),
+      })
+      .strict(),
+  ])
+  .superRefine((money, ctx) => {
+    if (money.source === "skipped" && money.amount !== 0)
+      ctx.addIssue({
+        code: "custom",
+        message: "건너뛴 금액은 0원이어야 합니다.",
+      });
+  });
 export type Money = z.infer<typeof moneySchema>;
 const amountShape = Object.fromEntries(
   fields.map(([key]) => [key, moneySchema]),
@@ -87,12 +95,37 @@ const monthlySchema = z
     ]),
   })
   .strict();
+export const benefitChecksSchema = z
+  .object({
+    pension: z.boolean().optional(),
+    insurance: z.boolean().optional(),
+    cards: z.boolean().optional(),
+    donations: z.boolean().optional(),
+    children: z
+      .union([z.literal(0), z.literal(1), z.literal(2)])
+      .nullable()
+      .optional(),
+    cultureCredit: z
+      .number()
+      .int()
+      .min(0)
+      .max(1_000_000_000_000)
+      .nullable()
+      .optional(),
+    cardExtra: z.boolean().optional(),
+    donationKind: z
+      .enum(["unknown", "nonreligious", "religious", "mixed"])
+      .optional(),
+  })
+  .strict();
+export type BenefitChecks = z.infer<typeof benefitChecksSchema>;
 export const recordSchema = z
   .object({
     schemaVersion: z.literal(1),
     year: z.number().int().min(2020).max(2100),
     updatedAt: z.string().datetime(),
     amounts: amountsSchema,
+    benefitChecks: benefitChecksSchema.optional(),
     checklist: z.array(z.string().max(100)).max(50),
     monthly: z.array(monthlySchema).max(1000),
     scenarios: z

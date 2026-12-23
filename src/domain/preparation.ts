@@ -63,7 +63,7 @@ const preparationGroups: {
     keys: ["medical", "reimbursement"],
     document: "의료비 납입확인서와 실손보험금 지급 내역",
     detail:
-      "이미 낸 의료비의 누락 영수증을 확인하고, 돌려받은 실손보험금은 별도로 대조하세요.",
+      "이미 낸 의료비의 누락 영수증을 확인하고, 돌려받은 실손보험금은 별도로 확인하세요.",
   },
   {
     title: "사회보험 납입 내역",
@@ -91,7 +91,7 @@ const preparationGroups: {
     keys: ["insurance", "education"],
     document: "보험료·교육비 납입증명서",
     detail:
-      "이미 낸 비용과 공제대상자의 자격을 확인하세요. 지원금이나 중복 신청 여부도 대조하세요.",
+      "이미 낸 비용과 공제대상자의 자격을 확인하세요. 지원금이나 중복 신청 여부도 확인하세요.",
   },
   {
     title: "결제수단별 사용 내역",
@@ -115,7 +115,7 @@ export function preparationItems(a: Amounts) {
       missing: group.keys.filter((key) => a[key].status === "unknown"),
       active: group.keys.filter((key) => (value(a[key]) ?? 0) > 0),
     }))
-    .filter((group) => group.missing.length || group.active.length)
+    .filter((group) => group.missing.length > 0)
     .sort(
       (a, b) => Number(b.missing.length > 0) - Number(a.missing.length > 0),
     );

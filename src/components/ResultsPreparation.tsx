@@ -1,6 +1,10 @@
-import { useState } from "react";
 import { FileCheck2, ArrowRight } from "lucide-react";
-import { type Amounts, type FieldKey, won } from "../domain/model";
+import {
+  type Amounts,
+  type BenefitChecks,
+  type FieldKey,
+  won,
+} from "../domain/model";
 import {
   insuranceRoom,
   labelFor,
@@ -13,8 +17,14 @@ export function ResultsPreparation({
   year,
   onEdit,
   onImport,
+  checks,
+  onChecks,
+  mode,
 }: {
   amounts: Amounts;
+  mode?: "preparation" | "limits";
+  checks: BenefitChecks;
+  onChecks: (change: Partial<BenefitChecks>) => void;
   year: number;
   onEdit: (key: FieldKey) => void;
   onImport: () => void;
@@ -23,8 +33,8 @@ export function ResultsPreparation({
     rules = getLimitRules(year),
     pension = pensionRoom(amounts, year),
     insurance = insuranceRoom(amounts, year);
-  const [pensionScope, setPensionScope] = useState(false);
-  const [insuranceScope, setInsuranceScope] = useState(false);
+  const pensionScope = !!checks.pension,
+    insuranceScope = !!checks.insurance;
   const showPension =
     pension &&
     !(
@@ -37,11 +47,7 @@ export function ResultsPreparation({
     <article className="preparation-item" key={item.title}>
       <div className="preparation-item-heading">
         <h3>{item.title}</h3>
-        <span className="status-pill">
-          {item.missing.length
-            ? `${item.missing.length}개 확인 필요`
-            : "기존 자료 대조"}
-        </span>
+        <span className="status-pill">{item.missing.length}개 미입력</span>
       </div>
       <p>
         <strong>준비할 자료</strong> · {item.document}
@@ -53,11 +59,8 @@ export function ResultsPreparation({
         </p>
       )}
       <div className="button-row">
-        <button
-          className="secondary"
-          onClick={() => onEdit(item.missing[0] ?? item.active[0])}
-        >
-          {item.missing.length ? "누락 항목 입력" : "금액 수정"}
+        <button className="secondary" onClick={() => onEdit(item.missing[0])}>
+          누락 항목 입력
           <ArrowRight size={16} />
         </button>
         <button className="secondary" onClick={onImport}>
@@ -68,38 +71,40 @@ export function ResultsPreparation({
   );
   return (
     <>
-      <section className="panel preparation-section">
-        <div className="section-heading">
-          <span className="step-label">
-            <FileCheck2 size={17} /> 다음으로 할 일
-          </span>
-          <h2>추가로 준비할 자료</h2>
-          <p>
-            {pending
-              ? `${pending}개 묶음에 미입력 항목이 있어요. 해당하는 자료부터 확인하고, 해당하지 않으면 ‘해당 없음’을 선택하세요.`
-              : "입력 상태는 모두 확인했어요. 이미 낸 비용의 증빙과 공제 자격을 한 번 더 대조하세요."}
-          </p>
-        </div>
-        {items.length ? (
-          <>
-            <div className="preparation-grid">
-              {items.slice(0, 3).map(renderItem)}
-            </div>
-            {items.length > 3 && (
-              <details>
-                <summary>다른 준비 항목 {items.length - 3}개 더 보기</summary>
-                {items.slice(3).map(renderItem)}
-              </details>
-            )}
-          </>
-        ) : (
-          <p>
-            모든 항목을 해당 없음으로 정리했어요. 누락된 자료가 생기면 입력
-            내용을 수정하세요.
-          </p>
-        )}
-      </section>
-      {rules &&
+      {mode !== "limits" && items.length > 0 && (
+        <section className="panel preparation-section">
+          <div className="section-heading">
+            <span className="step-label">
+              <FileCheck2 size={17} /> 다음으로 할 일
+            </span>
+            <h2>추가로 준비할 자료</h2>
+            <p>
+              {pending}개 묶음에 미입력 항목이 있어요. 해당하는 자료만 입력해
+              주세요.
+            </p>
+          </div>
+          {items.length ? (
+            <>
+              <div className="preparation-grid">
+                {items.slice(0, 3).map(renderItem)}
+              </div>
+              {items.length > 3 && (
+                <details>
+                  <summary>다른 준비 항목 {items.length - 3}개 더 보기</summary>
+                  {items.slice(3).map(renderItem)}
+                </details>
+              )}
+            </>
+          ) : (
+            <p>
+              모든 항목을 해당 없음으로 정리했어요. 누락된 자료가 생기면 입력
+              내용을 수정하세요.
+            </p>
+          )}
+        </section>
+      )}
+      {mode !== "preparation" &&
+        rules &&
         (showPension ||
           (insurance && amounts.insurance.status !== "notApplicable")) && (
           <section className="panel limits-section">
@@ -165,7 +170,9 @@ export function ResultsPreparation({
                       <input
                         type="checkbox"
                         checked={pensionScope}
-                        onChange={(e) => setPensionScope(e.target.checked)}
+                        onChange={(e) =>
+                          onChecks({ pension: e.target.checked })
+                        }
                       />
                       <span>
                         본인의 공제대상 납입액이며, 별도의 DC 등 퇴직연금
@@ -188,6 +195,15 @@ export function ResultsPreparation({
                             <strong>{won(pension.combinedRemaining)}</strong>
                           </div>
                         </div>
+                        <p>
+                          합산 공제 대상 한도 활용률{" "}
+                          <strong>
+                            {Math.round(
+                              (100 * pension.used!) / rules.pensionCombined,
+                            )}
+                            %
+                          </strong>
+                        </p>
                         <progress
                           aria-label="연금 합산 한도 확인"
                           max={rules.pensionCombined}
@@ -246,7 +262,9 @@ export function ResultsPreparation({
                       <input
                         type="checkbox"
                         checked={insuranceScope}
-                        onChange={(e) => setInsuranceScope(e.target.checked)}
+                        onChange={(e) =>
+                          onChecks({ insurance: e.target.checked })
+                        }
                       />
                       <span>
                         근로 제공 기간의 공제대상자 일반 보장성보험료이고,

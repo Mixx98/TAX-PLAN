@@ -103,11 +103,13 @@ export function AmountInput({
         </label>
         <span className="field-status">
           {money.status === "confirmed"
-            ? money.amount === 0
-              ? "0원 확인됨"
-              : money.source === "import"
-                ? "자료에서 가져옴"
-                : "직접 입력됨"
+            ? money.source === "skipped"
+              ? "건너뛰어 0원 입력"
+              : money.amount === 0
+                ? "0원 확인됨"
+                : money.source === "import"
+                  ? "자료에서 가져옴"
+                  : "직접 입력됨"
             : money.status === "unknown"
               ? "아직 입력하지 않았어요"
               : "선택됨"}
