@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { type BenefitId } from "../domain/benefitIds";
+import { useState, useEffect } from "react";
 import {
   coverageGroups,
   coverageItems,
@@ -20,7 +21,9 @@ export function BenefitCoverage({
   onChecks,
   onEdit,
   onDetails,
+  initialBenefit,
 }: {
+  initialBenefit?: BenefitId;
   amounts: Amounts;
   year: number;
   checks: BenefitChecks;
@@ -28,8 +31,18 @@ export function BenefitCoverage({
   onEdit: (key: FieldKey) => void;
   onDetails: (tab: string) => void;
 }) {
-  const [group, setGroup] =
-    useState<(typeof coverageGroups)[number]>("소비·문화");
+  const [group, setGroup] = useState<(typeof coverageGroups)[number]>(
+    () =>
+      coverageItems.find((item) => item.id === initialBenefit)?.group ??
+      "소비·문화",
+  );
+  useEffect(() => {
+    if (initialBenefit) {
+      const element = document.getElementById(`coverage-${initialBenefit}`);
+      element?.scrollIntoView({ block: "start" });
+      element?.querySelector("summary")?.focus({ preventScroll: true });
+    }
+  }, [initialBenefit]);
   const completed = coverageItems.filter(
     (i) => coverageState(i, amounts, checks).complete,
   ).length;
@@ -71,7 +84,12 @@ export function BenefitCoverage({
             const state = coverageState(item, amounts, checks);
             const notes = coverageYearNotes(item.id, year);
             return (
-              <details className="coverage-item" key={item.id}>
+              <details
+                className="coverage-item"
+                id={`coverage-${item.id}`}
+                open={item.id === initialBenefit}
+                key={item.id}
+              >
                 <summary>
                   <span>
                     <small>{item.kind}</small>

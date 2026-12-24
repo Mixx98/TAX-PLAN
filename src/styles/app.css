@@ -2143,3 +2143,172 @@ tbody tr:last-child td {
     padding: 20px;
   }
 }
+.score-conclusion {
+  padding: 24px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  border-radius: 14px;
+  margin: 24px 0;
+}
+.score-conclusion > span {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+}
+.score-conclusion h3 {
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.5;
+  margin: 12px 0;
+}
+.score-conclusion p {
+  margin: 0 0 12px;
+}
+.score-conclusion small {
+  color: var(--muted);
+  line-height: 1.8;
+}
+.score-recommendations {
+  border-top: 1px solid var(--line);
+  padding-top: 28px;
+  margin-top: 28px;
+}
+.score-recommendations h3 {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+.score-advice-list {
+  display: grid;
+  gap: 16px;
+  margin: 24px 0;
+}
+.score-advice-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 24px;
+}
+.advice-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.advice-heading > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--soft);
+  color: var(--blue);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  font-weight: 700;
+}
+.advice-heading small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.advice-heading h4 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.score-advice-item p {
+  margin: 20px 0;
+}
+.score-advice-item button {
+  margin-top: 4px;
+}
+.score-criteria {
+  margin: 24px 0;
+}
+.score-criteria-table {
+  overflow-x: auto;
+  margin: 20px 0;
+}
+.score-criteria table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.score-criteria th,
+.score-criteria td {
+  padding: 16px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.score-criteria thead {
+  background: var(--soft);
+}
+.score-criteria tbody th {
+  width: 40%;
+  font-weight: 600;
+}
+.score-criteria td:nth-child(2) {
+  width: 24%;
+  white-space: nowrap;
+}
+.score-criteria td small {
+  display: block;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.score-criteria tbody details {
+  margin: 6px 0 0;
+}
+.score-criteria tbody summary {
+  min-height: 36px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.score-criteria tbody ul {
+  list-style: none;
+  padding: 0;
+  font-weight: 400;
+}
+.score-criteria tbody li {
+  padding: 8px 0;
+  line-height: 1.8;
+}
+.score-criteria tbody li span {
+  display: block;
+  font-size: 11px;
+  color: var(--blue);
+}
+.score-complete {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 24px;
+}
+.benefit-panel,
+.coverage-item,
+.limit-card {
+  scroll-margin-top: 110px;
+}
+@media (max-width: 600px) {
+  .score-conclusion,
+  .score-advice-item {
+    padding: 20px;
+  }
+  .score-criteria table {
+    font-size: 12px;
+  }
+  .score-criteria th,
+  .score-criteria td {
+    padding: 12px 6px;
+  }
+  .score-criteria tbody th {
+    width: 38%;
+  }
+  .score-advice-item button {
+    width: 100%;
+  }
+}

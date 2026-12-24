@@ -1,4 +1,9 @@
-import { invalidateCoverage, coverageItems, coverageState } from "./coverage";
+import {
+  invalidateCoverage,
+  coverageItems,
+  coverageState,
+  coverageGroups,
+} from "./coverage";
 import { benefitRules } from "../rules/benefits";
 import {
   type Amounts,
@@ -305,10 +310,43 @@ export function donationBenefit(
     ],
   };
 }
+export const settlementKeys: FieldKey[] = [
+  "salary",
+  "prepaidNational",
+  "prepaidLocal",
+  "assessedNational",
+  "assessedLocal",
+];
+export type ScoreCriterion = {
+  id: string;
+  group: "data" | "conditions" | "coverage";
+  label: string;
+  max: number;
+  points: number;
+  checks: { label: string; done: boolean }[];
+};
+const criterion = (
+  id: string,
+  group: ScoreCriterion["group"],
+  label: string,
+  max: number,
+  checks: ScoreCriterion["checks"],
+): ScoreCriterion => ({
+  id,
+  group,
+  label,
+  max,
+  checks,
+  points: checks.length
+    ? (max * checks.filter((c) => c.done).length) / checks.length
+    : 0,
+});
 export type BenefitScore = {
   score: number;
   upper: number;
   verified: number;
+  verifiedKeys: FieldKey[];
+  criteria: ScoreCriterion[];
   skipped: number;
   skippedKeys: FieldKey[];
   dataPoints: number;
@@ -330,14 +368,6 @@ export function benefitScore(
       .filter(([k]) => a[k].status !== "unknown" && a[k].source !== "skipped")
       .map(([k]) => k),
   );
-  const verify = (keys: FieldKey[], ok: boolean | undefined) => {
-    if (ok)
-      for (const k of keys) if (a[k].status !== "unknown") verifiedKeys.add(k);
-  };
-  verify(["pensionSaving", "irp"], checks.pension);
-  verify(["insurance"], checks.insurance);
-  verify(["salary", ...cardKeys], checks.cards);
-  verify(["salary", ...donationKeys], checks.donations);
   const noExpense = (keys: FieldKey[]) =>
     keys.every((k) => a[k].status === "notApplicable");
   const items: BenefitScore["items"] = [];
@@ -386,24 +416,184 @@ export function benefitScore(
           : null,
     });
   }
-  const pending = items.filter((i) => i.ratio === null).length;
-  const dataPoints = (40 * verifiedKeys.size) / fields.length;
-  const benefitPoints = items.length
-    ? (40 * items.reduce((sum, i) => sum + (i.ratio ?? 0), 0)) / items.length
-    : 0;
-  const unknownPoints = items.length ? (40 * pending) / items.length : 0;
+  const missingCheck = (keys: FieldKey[]) =>
+    keys.every((k) => verifiedKeys.has(k));
+  const dataCriterion = (
+    id: string,
+    label: string,
+    max: number,
+    keys: FieldKey[],
+  ) =>
+    criterion(
+      id,
+      "data",
+      label,
+      max,
+      keys.map((k) => ({
+        label: fields.find(([key]) => key === k)![1],
+        done:
+          verifiedKeys.has(k) && (k !== "salary" || (value(a.salary) ?? 0) > 0),
+      })),
+    );
+  const criteria: ScoreCriterion[] = [
+    dataCriterion("settlement-data", "급여·정산 자료", 16, settlementKeys),
+    dataCriterion(
+      "deduction-data",
+      "공제 금액 자료",
+      24,
+      fields.map(([k]) => k).filter((k) => !settlementKeys.includes(k)),
+    ),
+  ];
+  const cardWeight = i ? 12 : 16,
+    pensionWeight = i ? 10 : 12,
+    donationWeight = i ? 10 : 12;
+  if (supportedYear(year))
+    criteria.push(
+      criterion(
+        "card-conditions",
+        "conditions",
+        "카드·문화·교통 조건",
+        cardWeight,
+        [
+          {
+            label: "결제수단별 금액 확인",
+            done: noExpense(cardKeys) || missingCheck(cardKeys),
+          },
+          {
+            label: "총급여 기준 확인",
+            done:
+              noExpense(cardKeys) ||
+              (verifiedKeys.has("salary") && (value(a.salary) ?? 0) > 0),
+          },
+          {
+            label: "자녀 수·문화비 결제수단 확인",
+            done:
+              noExpense(cardKeys) ||
+              (verifiedKeys.has("salary") &&
+                (value(a.salary) ?? 0) > 0 &&
+                (year !== 2026 || checks.children != null) &&
+                ((value(a.salary) ?? 0) <= 70000000 ||
+                  (value(a.culture) ?? 0) === 0 ||
+                  (checks.cultureCredit != null &&
+                    checks.cultureCredit <= (value(a.culture) ?? 0)))),
+          },
+          {
+            label: "공제대상·중복 제외 확인",
+            done: noExpense(cardKeys) || !!card?.ready,
+          },
+        ],
+      ),
+    );
+  if (p)
+    criteria.push(
+      criterion(
+        "pension-conditions",
+        "conditions",
+        "연금계좌 조건",
+        pensionWeight,
+        [
+          {
+            label: "연금저축·IRP 금액 확인",
+            done:
+              noExpense(["pensionSaving", "irp"]) ||
+              missingCheck(["pensionSaving", "irp"]),
+          },
+          {
+            label: "본인 납입·DC/ISA 등 적용 범위 확인",
+            done:
+              noExpense(["pensionSaving", "irp"]) ||
+              (!!checks.pension && p.used !== null),
+          },
+        ],
+      ),
+    );
+  if (supportedYear(year))
+    criteria.push(
+      criterion(
+        "donation-conditions",
+        "conditions",
+        "기부금 조건",
+        donationWeight,
+        [
+          {
+            label: "유형별 기부액 확인",
+            done: noExpense(donationKeys) || missingCheck(donationKeys),
+          },
+          {
+            label: "기부 유형·특례/이월 구분",
+            done:
+              noExpense(donationKeys) ||
+              (missingCheck(donationKeys) &&
+                value(a.specialDonation) === 0 &&
+                (value(a.donation) === 0 ||
+                  checks.donationKind === "nonreligious" ||
+                  checks.donationKind === "religious")),
+          },
+          {
+            label: "본인 귀속·공제대상 범위 확인",
+            done: noExpense(donationKeys) || !!d?.ready,
+          },
+        ],
+      ),
+    );
+  if (i)
+    criteria.push(
+      criterion("insurance-conditions", "conditions", "보장성보험 조건", 8, [
+        {
+          label: "보험료 금액 확인",
+          done: noExpense(["insurance"]) || missingCheck(["insurance"]),
+        },
+        {
+          label: "대상자·납입기간·장애인전용 구분",
+          done:
+            noExpense(["insurance"]) ||
+            (!!checks.insurance && i.remaining !== null),
+        },
+      ]),
+    );
+  const reviewWeights = [3, 4, 4, 3, 4, 2];
+  for (const [index, group] of coverageGroups.entries())
+    criteria.push(
+      criterion(
+        `coverage-${index}`,
+        "coverage",
+        `${group} 누락 검토`,
+        reviewWeights[index],
+        coverageItems
+          .filter((item) => item.group === group)
+          .map((item) => ({
+            label: item.title,
+            done: coverageState(item, a, checks).complete,
+          })),
+      ),
+    );
+  const points = (group: ScoreCriterion["group"]) =>
+    criteria
+      .filter((c) => c.group === group)
+      .reduce((sum, c) => sum + c.points, 0);
+  const dataPoints = points("data"),
+    benefitPoints = points("conditions"),
+    coveragePoints = points("coverage");
+  const pending = items.filter((item) => item.ratio === null).length;
   const coverageComplete = coverageItems.filter(
     (item) => coverageState(item, a, checks).complete,
   ).length;
-  const coveragePoints = (20 * coverageComplete) / coverageItems.length;
   const reviewPending = coverageItems.length - coverageComplete;
+  const allComplete = criteria.every((c) =>
+    c.checks.every((check) => check.done),
+  );
+  const total = allComplete
+    ? Math.round(criteria.reduce((sum, item) => sum + item.max, 0))
+    : Math.min(99, Math.round(dataPoints + benefitPoints + coveragePoints));
   const skippedKeys = fields
     .filter(([k]) => a[k].source === "skipped" && !verifiedKeys.has(k))
     .map(([k]) => k);
   return {
     skippedKeys,
-    score: Math.round(dataPoints + benefitPoints + coveragePoints),
-    upper: Math.round(dataPoints + benefitPoints + unknownPoints + 20),
+    score: total,
+    verifiedKeys: [...verifiedKeys],
+    criteria,
+    upper: Math.max(total, Math.round(dataPoints + 60)),
     verified: verifiedKeys.size,
     skipped: fields.filter(
       ([k]) => a[k].source === "skipped" && !verifiedKeys.has(k),

@@ -1,6 +1,13 @@
+import {
+  ScoreConclusion,
+  ScoreRecommendations,
+  ScoreCriteria,
+} from "./ScoreAdvice";
+import { scoreAdvice, type AdviceAction } from "../domain/scoreAdvice";
+import { type BenefitId } from "../domain/benefitIds";
 import { BenefitCoverage } from "./BenefitCoverage";
 import { CultureBenefit } from "./CultureBenefit";
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import {
   type Amounts,
   type BenefitChecks,
@@ -72,6 +79,34 @@ export function BenefitWorkspace({
       return "overview";
     }
   });
+  const [reviewRequest, setReviewRequest] = useState<{
+    id: BenefitId;
+    seq: number;
+  } | null>(null);
+  const [panelRequest, setPanelRequest] = useState<{
+    tab: string;
+    seq: number;
+    anchor?: "pension" | "insurance";
+  } | null>(null);
+  useEffect(() => {
+    if (panelRequest) {
+      const panel = document.getElementById(
+        `benefit-panel-${panelRequest.tab}`,
+      );
+      const label =
+        panelRequest.anchor === "pension"
+          ? "연금저축·IRP 한도"
+          : panelRequest.anchor === "insurance"
+            ? "보장성보험료 한도"
+            : null;
+      const target = label
+        ? panel?.querySelector<HTMLElement>(`article[aria-label="${label}"]`)
+        : panel;
+      target?.setAttribute("tabindex", "-1");
+      target?.scrollIntoView({ block: "start" });
+      target?.focus({ preventScroll: true });
+    }
+  }, [panelRequest]);
   const setView = (view: string) => {
     setTab(view);
     try {
@@ -84,6 +119,27 @@ export function BenefitWorkspace({
   const score = benefitScore(amounts, year, checks),
     card = cardBenefit(amounts, year, checks),
     donations = donationBenefit(amounts, year, checks);
+  const advice = scoreAdvice(amounts, year, checks, score);
+  const followAdvice = (action: AdviceAction) => {
+    if (action.type === "field") {
+      onEdit(action.field);
+      return;
+    }
+    if (action.type === "coverage") {
+      setView("overview");
+      setReviewRequest((previous) => ({
+        id: action.id,
+        seq: (previous?.seq ?? 0) + 1,
+      }));
+      return;
+    }
+    setView(action.tab);
+    setPanelRequest((previous) => ({
+      tab: action.tab,
+      anchor: action.anchor,
+      seq: (previous?.seq ?? 0) + 1,
+    }));
+  };
   const culture = value(amounts.culture) ?? 0,
     high = (value(amounts.salary) ?? 0) > 70000000;
   const specialPresent =
@@ -106,11 +162,12 @@ export function BenefitWorkspace({
             전체 공제의 누락 없음 인증은 아니에요.
           </p>
         </div>
+        <ScoreConclusion score={score} advice={advice} />
         <div className="score-layout">
           <div
             className="score-ring"
             role="img"
-            aria-label={`연말정산 참고 점수 ${score.score}점, 확인 전 항목을 포함한 범위 ${score.score}~${score.upper}점`}
+            aria-label={`현재 연말정산 혜택 확인 점수 ${score.score}점, 100점 만점`}
           >
             <svg viewBox="0 0 160 160" aria-hidden="true">
               <circle cx="80" cy="80" r="64" className="score-track" />
@@ -128,11 +185,7 @@ export function BenefitWorkspace({
                 {score.score}
                 <small>점</small>
               </strong>
-              <span>
-                {score.pending + score.reviewPending > 0
-                  ? `${score.score}~${score.upper}점 범위`
-                  : "확인한 범위 기준"}
-              </span>
+              <span>현재 확인 상태 기준</span>
             </div>
           </div>
           <div className="score-breakdown">
@@ -185,6 +238,8 @@ export function BenefitWorkspace({
             </div>
           </div>
         </div>
+        <ScoreRecommendations advice={advice} onAction={followAdvice} />
+        <ScoreCriteria score={score} />
         {score.skipped > 0 && (
           <div className="score-skip-note">
             <p>
@@ -208,10 +263,10 @@ export function BenefitWorkspace({
         <details>
           <summary>점수 산정 기준과 분석 범위</summary>
           <p>
-            확인한 금액의 비율이 40점, 지원하는 한도 계산의 적용 조건 확인이
-            40점, 대표 21개 항목의 금액·조건 검토 기록이 20점이에요. ‘해당
+            급여·정산 자료 16점과 공제 금액 자료 24점, 카드·연금·기부·보험의
+            단계별 조건 확인 40점, 6개 분야의 누락 검토 20점이에요. ‘해당
             없음’으로 확인한 지출은 새 소비 없이 정리할 수 있어요. 확인 전
-            항목은 가능한 점수 범위로 표시하며 실제 한도 활용률은 별도로
+            항목은 다음 확인 기준과 추천으로 안내하며 실제 한도 활용률은 별도로
             보여드려요. 지출 금액을 늘려 점수를 올리는 방식이 아니에요.
           </p>
           <p>
@@ -261,6 +316,7 @@ export function BenefitWorkspace({
           ))}
         </div>
         <div
+          tabIndex={-1}
           role="tabpanel"
           id={`benefit-panel-${tab}`}
           aria-labelledby={`benefit-tab-${tab}`}
@@ -268,6 +324,8 @@ export function BenefitWorkspace({
         >
           {tab === "overview" && (
             <BenefitCoverage
+              key={reviewRequest?.seq ?? 0}
+              initialBenefit={reviewRequest?.id}
               amounts={amounts}
               year={year}
               checks={checks}
