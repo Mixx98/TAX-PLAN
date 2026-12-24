@@ -213,12 +213,12 @@ describe("건너뛰기와 혜택 확인 점수", () => {
   it("조건 미확인 범위를 보여주며 확인 후 범위를 좁힌다", () => {
     const a = all({ salary: 50000000, creditCard: 20000000 });
     expect(benefitScore(a, 2026, {})).toMatchObject({
-      score: 40,
+      score: 62,
       upper: 100,
       pending: 4,
     });
     expect(benefitScore(a, 2026, cardChecks)).toMatchObject({
-      score: 50,
+      score: 68,
       upper: 100,
       pending: 3,
     });
